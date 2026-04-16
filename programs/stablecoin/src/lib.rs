@@ -106,6 +106,18 @@ pub mod stablecoin {
 
         Ok(())
     }
+
+    pub fn pause(ctx: Context<Pause>) -> Result<()> {
+        ctx.accounts.config.paused = true;
+        msg!("Stablecoin paused");
+        Ok(())
+    }
+
+    pub fn unpause(ctx: Context<Unpause>) -> Result<()> {
+        ctx.accounts.config.paused = false;
+        msg!("Stablecoin unpaused");
+        Ok(())
+    }
 }
 
 #[account]
@@ -278,6 +290,36 @@ pub struct BurnTokens<'info> {
     pub token_account: InterfaceAccount<'info, TokenAccount>,
 
     pub token_program: Program<'info, Token2022>,
+}
+
+#[derive(Accounts)]
+pub struct Pause<'info> {
+    #[account(
+        constraint = admin.key() == config.admin @ StablecoinError::Unauthorized
+    )]
+    pub admin: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [b"config"],
+        bump = config.bump
+    )]
+    pub config: Account<'info, Config>,
+}
+
+#[derive(Accounts)]
+pub struct Unpause<'info> {
+    #[account(
+        constraint = admin.key() == config.admin @ StablecoinError::Unauthorized
+    )]
+    pub admin: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [b"config"],
+        bump = config.bump
+    )]
+    pub config: Account<'info, Config>,
 }
 
 #[error_code]
