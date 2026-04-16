@@ -16,6 +16,32 @@ pub mod stablecoin {
 
         Ok(())
     }
+
+    pub fn configure_minter(ctx: Context<ConfigureMinter>, allowance: u64) -> Result<()> {
+        let minter_config = &mut ctx.accounts.minter_config;
+
+        if !minter_config.is_initialized {
+            minter_config.minter = ctx.accounts.minter.key();
+            minter_config.amount_minted = 0;
+            minter_config.is_initialized = true;
+            minter_config.bump = ctx.bumps.minter_config;
+        }
+
+        minter_config.allowance = allowance;
+
+        msg!(
+            "Configured minter {} with allowance {}",
+            ctx.accounts.minter.key(),
+            allowance
+        );
+
+        Ok(())
+    }
+
+    pub fn remove_minter(_ctx: Context<RemoveMinter>) -> Result<()> {
+        msg!("Minter removed");
+        Ok(())
+    }
 }
 
 #[account]
@@ -26,6 +52,16 @@ pub struct Config {
     pub paused: bool,
     pub bump: u8,
     pub mint_bump: u8,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct MinterConfig {
+    pub minter: Pubkey,
+    pub allowance: u64,
+    pub amount_minted: u64,
+    pub is_initialized: bool,
+    pub bump: u8,
 }
 
 #[derive(Accounts)]
@@ -55,4 +91,63 @@ pub struct Initialize<'info> {
 
     pub token_program: Program<'info, anchor_spl::token_2022::Token2022>,
     pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct ConfigureMinter<'info> {
+    #[account(
+        mut,
+        constraint = admin.key() == config.admin @ StablecoinError::Unauthorized
+    )]
+    pub admin: Signer<'info>,
+
+    #[account(
+        seeds = [b"config"],
+        bump = config.bump
+    )]
+    pub config: Account<'info, Config>,
+
+    pub minter: UncheckedAccount<'info>,
+
+    #[account(
+        init_if_needed,
+        payer = admin,
+        space = 8 + MinterConfig::INIT_SPACE,
+        seeds = [b"minter", minter.key().as_ref()],
+        bump
+    )]
+    pub minter_config: Account<'info, MinterConfig>,
+
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct RemoveMinter<'info> {
+    #[account(
+        mut,
+        constraint = admin.key() == config.admin @ StablecoinError::Unauthorized
+    )]
+    pub admin: Signer<'info>,
+
+    #[account(
+        seeds = [b"config"],
+        bump = config.bump
+    )]
+    pub config: Account<'info, Config>,
+
+    pub minter: UncheckedAccount<'info>,
+
+    #[account(
+        mut,
+        close = admin,
+        seeds = [b"minter", minter.key().as_ref()],
+        bump = minter_config.bump
+    )]
+    pub minter_config: Account<'info, MinterConfig>,
+}
+
+#[error_code]
+pub enum StablecoinError {
+    #[msg("You are not authorized to perform this action")]
+    Unauthorized,
 }
