@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
-    token_2022::{mint_to, MintTo, Token2022},
+    token_2022::{burn, mint_to, Burn, MintTo, Token2022},
     token_interface::{Mint, TokenAccount},
 };
 
@@ -81,6 +81,28 @@ pub mod stablecoin {
         )?;
 
         msg!("Minted {} tokens to {}", amount, ctx.accounts.destination.key());
+
+        Ok(())
+    }
+
+    pub fn burn_tokens(ctx: Context<BurnTokens>, amount: u64) -> Result<()> {
+        burn(
+            CpiContext::new(
+                anchor_spl::token_2022::ID,
+                Burn {
+                    mint: ctx.accounts.mint.to_account_info(),
+                    from: ctx.accounts.token_account.to_account_info(),
+                    authority: ctx.accounts.owner.to_account_info(),
+                },
+            ),
+            amount,
+        )?;
+
+        msg!(
+            "Burned {} tokens from {}",
+            amount,
+            ctx.accounts.token_account.key()
+        );
 
         Ok(())
     }
@@ -228,6 +250,34 @@ pub struct MintTokens<'info> {
     pub token_program: Program<'info, Token2022>,
     pub associated_token_program: Program<'info, AssociatedToken>,
     pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct BurnTokens<'info> {
+    pub owner: Signer<'info>,
+
+    #[account(
+        seeds = [b"config"],
+        bump = config.bump
+    )]
+    pub config: Account<'info, Config>,
+
+    #[account(
+        mut,
+        seeds = [b"mint"],
+        bump = config.mint_bump
+    )]
+    pub mint: InterfaceAccount<'info, Mint>,
+
+    #[account(
+        mut,
+        associated_token::mint = mint,
+        associated_token::authority = owner,
+        associated_token::token_program = token_program,
+    )]
+    pub token_account: InterfaceAccount<'info, TokenAccount>,
+
+    pub token_program: Program<'info, Token2022>,
 }
 
 #[error_code]
